@@ -156,7 +156,7 @@ def main() -> None:
             f"Acc {v2.get('acc', float('nan')) - g.get('acc', float('nan')):+.4f}, "
             f"AUC {v2.get('auc', float('nan')) - g.get('auc', float('nan')):+.4f}"
         )
-    gain_lines.append("- 注: 各实验训练轮数可能不同, 详见 7.4 详情与 history.json; 单次种子 (seed=42) 下约 ±0.005 的差异不具统计显著性。")
+    gain_lines.append("- 注: 各实验训练轮数可能不同, 详见 7.5 详情与 history.json; 单次种子 (seed=42) 下约 ±0.005 的差异不具统计显著性。")
 
     # -------- 结果分析 (scripts/analyze_results.py) --------
     analysis = read_json(REPORT / "figures" / "analysis.json") or {}
@@ -193,6 +193,95 @@ def main() -> None:
             "2. **真实 (0)** 与 **误导内容 (2)** 的图文相似度都较高, 仅靠\"图文是否匹配\"难以区分, 是当前主要错误来源; "
             "需要事实性知识或更细粒度语义, 而不仅是跨模态一致性。",
         ])
+
+    # -------- 多种子受控验证 (outputs/multiseed/summary.json) --------
+    ms = read_json(OUT / "multiseed" / "summary.json") or {}
+    ms_has_multi = False
+    ms_conclusion = ""
+    ms_limitation = (
+        "- **多种子显著性与公平对比**: 当前核心实验为单次随机种子 (`seed=42`) 且部分基线训练轮数不同; "
+        "后续可运行 `bash scripts/run_multiseed.sh` 统一训练轮数并完成 3 种子 (`mean ± std`) 验证。"
+    )
+    ms_md = (
+        "- 尚未运行多种子受控验证。可执行 `bash scripts/run_multiseed.sh` (支持防休眠与断点续跑), "
+        "完成后将自动汇总 `mean ± std` 与误差棒图至本节。"
+    )
+    if ms and any(v.get("n_seeds", 0) > 0 for v in ms.get("models", {}).values()):
+        seeds_str = ", ".join(str(s) for s in ms.get("requested_seeds", []))
+        rows_ms = []
+        max_n = max((v.get("n_seeds", 0) for v in ms["models"].values()), default=0)
+        ms_has_multi = max_n >= 2
+        for _, info in ms["models"].items():
+            n = info.get("n_seeds", 0)
+            if n == 0:
+                rows_ms.append(f"| {info['label']} | 0 | - | - | - | - |")
+                continue
+
+            def _ms_cell(mk: str) -> str:
+                st = info["metrics"].get(mk, {})
+                mu = st.get("mean")
+                sd = st.get("std", 0.0)
+                if mu is None:
+                    return "-"
+                try:
+                    mu_f, sd_f = float(mu), float(sd)
+                except (TypeError, ValueError):
+                    return "-"
+                if mu_f != mu_f:  # NaN
+                    return "-"
+                return f"{mu_f:.4f}" if n == 1 else f"{mu_f:.4f} ± {sd_f:.4f}"
+
+            rows_ms.append(
+                f"| {info['label']} | {n} | {_ms_cell('acc')} | {_ms_cell('f1_fake')} | "
+                f"{_ms_cell('f1_macro')} | {_ms_cell('auc')} |"
+            )
+
+        pair_lines = []
+        for p in ms.get("pairs", []):
+            if p.get("n_seeds", 0) == 0:
+                continue
+            f1d = p["diffs"]["f1_macro"]
+            accd = p["diffs"]["acc"]
+            aucd = p["diffs"]["auc"]
+            per_s = ", ".join(f"s{sk}: {sv:+.4f}" for sk, sv in f1d.get("per_seed", {}).items())
+            pair_lines.append(
+                f"- **{p['title']}** (n={p['n_seeds']}): "
+                f"Macro-F1 `{f1d['mean']:+.4f} ± {f1d['std']:.4f}` ({per_s}), "
+                f"Acc `{accd['mean']:+.4f} ± {accd['std']:.4f}`, "
+                f"AUC `{aucd['mean']:+.4f} ± {aucd['std']:.4f}`"
+            )
+
+        ms_parts = [
+            f"统一设置: 种子 `{seeds_str}`, 所有端到端模型统一 `use_padding_mask=true`、相同 `epochs` 与早停 `patience`, 结果保存于 `outputs/multiseed/`:",
+            "",
+            "| 模型 | 种子数 | Acc | F1(fake) | Macro-F1 | AUC |",
+            "|---|---|---|---|---|---|",
+            *rows_ms,
+        ]
+        if pair_lines:
+            ms_parts += ["", "**同种子配对差值 (mean ± std)**:", "", *pair_lines]
+        ms_fig = REPORT / "figures" / "multiseed_compare.png"
+        if ms_fig.exists():
+            ms_parts += ["", "![多种子指标对比 (mean ± std)](figures/multiseed_compare.png)"]
+        ms_md = "\n".join(ms_parts)
+
+        if ms_has_multi:
+            cg = ms["models"].get("clip_gated", {}).get("metrics", {}).get("f1_macro", {})
+            bl = ms["models"].get("baseline", {}).get("metrics", {}).get("f1_macro", {})
+            co = ms["models"].get("clip_only", {}).get("metrics", {}).get("f1_macro", {})
+            en = ms["models"].get("ens_clip_gated", {}).get("metrics", {}).get("f1_macro", {})
+            if cg.get("mean") is not None and bl.get("mean") is not None:
+                ms_conclusion = (
+                    f"\n7. **多种子受控验证 (`mean ± std`, n={max_n})**: "
+                    f"统一配置下 Baseline Macro-F1 为 `{bl['mean']:.4f} ± {bl['std']:.4f}`, "
+                    f"MMFN+CLIP 门控为 `{cg['mean']:.4f} ± {cg['std']:.4f}`, "
+                    f"CLIP-only 为 `{co.get('mean', float('nan')):.4f} ± {co.get('std', 0.0):.4f}`, "
+                    f"后期融合集成为 `{en.get('mean', float('nan')):.4f} ± {en.get('std', 0.0):.4f}`。"
+                )
+            ms_limitation = (
+                f"- **样本量与多种子扩展**: 已完成 {max_n} 个随机种子的受控验证 (`outputs/multiseed/`); "
+                "后续可进一步扩大数据集规模与种子数量并做配对显著性检验 (如 Wilcoxon / 配对 t 检验)。"
+            )
 
     # -------- 逐次实验详情 --------
     detail_blocks = []
@@ -354,7 +443,11 @@ CLIP 编码器冻结, 其特征由 `scripts/precompute_clip.py` 离线预计算�
 
 {analysis_md}
 
-### 7.4 各实验详情
+### 7.4 多种子受控验证 (mean ± std)
+
+{ms_md}
+
+### 7.5 各实验详情
 
 {details}
 
@@ -365,14 +458,14 @@ CLIP 编码器冻结, 其特征由 `scripts/precompute_clip.py` 离线预计算�
 3. **在端到端模型中引入冻结 CLIP [7] 的图文一致性特征后有所提升**: Macro-F1 由 {base_f1:.4f} 提升到 {clip_f1:.4f}, AUC 由 {base_auc:.4f} 提升到 {clip_auc:.4f}; 门控融合达到 Macro-F1 {gate_f1:.4f} / AUC {gate_auc:.4f}, 不重训仅做验证集阈值调优可进一步提升到 Macro-F1 {gate_thr_f1:.4f} / Acc {gate_thr_acc:.4f}。需注意以上均为单种子 (`seed=42`) 结果, 且各基线因早停/配置差异训练轮数并不完全一致, 未做多种子统计显著性检验 (对 `mmfn_clip` vs `mmfn_fakeddit` 做 2000 次测试集 bootstrap: Macro-F1 差值 95% CI 为 [-0.002, 0.051], 包含 0; AUC 差值 95% CI 为 [0.017, 0.050], 不含 0)。
 4. **CLIP-only 消融揭示了小数据过拟合瓶颈**: 仅用冻结 CLIP 交互特征接轻量 MLP 即可达到 Macro-F1 {clip_only_f1:.4f} / AUC {clip_only_auc:.4f}, 高于 123M 参数全量微调的门控模型与 v2 改进版 (Macro-F1 {v2_f1:.4f} / AUC {v2_auc:.4f})。在 4800 条短标题样本上全量微调 BERT+ResNet 容易过拟合 (后期 train Macro-F1 接近 0.99 而 val loss 显著上升), 掩盖了局部特征改进的收益。
 5. **后期融合集成验证互补性**: `ens_clip_gated` (验证集联合搜索权重与阈值, 融合 `CLIP-only` 与 `mmfn_clip_gated`) 达到 Macro-F1 {ens_f1:.4f} / AUC {ens_auc:.4f}, 表明模型组合可进一步稳定泛化性能。
-6. 训练技巧 (阈值调优、冻结微调、正则加强) 在本数据上收益有限且存在 trade-off: 优化版模型 Macro-F1 为 {opt_f1:.4f}, 略高于 baseline 但 AUC 下降, 说明小样本场景下训练策略需结合目标指标取舍。
+6. 训练技巧 (阈值调优、冻结微调、正则加强) 在本数据上收益有限且存在 trade-off: 优化版模型 Macro-F1 为 {opt_f1:.4f}, 略高于 baseline 但 AUC 下降, 说明小样本场景下训练策略需结合目标指标取舍。{ms_conclusion}
 
 ## 9. 局限与展望
 
 - **跨语言与场景扩展**: 当前数据集为英文短标题, 未覆盖中文长文本/社交媒体场景; 后续可接入中文微博多模态数据集 (可配合 `scripts/download_weibo.sh`)。
 - **细粒度与难样本区分**: 当前以二分类为主, 错误主要集中在“真实新闻 vs 误导内容”等图文表面匹配度较高的样本; 后续可扩展 6 分类细粒度检测、引入多任务辅助监督或外部事实核查知识。
 - **缓解小数据过拟合**: 全量微调 123M 端到端模型在 4800 条样本上明显过拟合; 后续可优先尝试冻结骨干 + LoRA/轻量适配器, 或直接使用 CLIP 视觉 patch token 与文本 token 做轻量跨模态对齐。
-- **多种子显著性与公平对比**: 当前核心实验为单次随机种子 (`seed=42`) 且部分基线训练轮数不同; 后续可统一训练轮数并跑多种子 (mean ± std) 以评估统计显著性。
+{ms_limitation}
 
 ## 10. 参考文献
 

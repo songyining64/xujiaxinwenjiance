@@ -122,6 +122,22 @@ python3 scripts/ensemble.py --runs clip_only mmfn_clip_gated \
 python3 scripts/analyze_results.py
 ```
 
+## 多种子稳定性验证 (挂机一键跑)
+
+统一 `use_padding_mask=true`、相同 `epochs` 与早停策略, 对 `CLIP-only`、`MMFN-CrossAttn (baseline)`、`MMFN + CLIP 门控融合` 与 `后期融合集成` 4 组核心实验跑 3 个固定随机种子 (`42 / 123 / 2024`), 自动计算 `mean ± std` 与同种子配对差值并写入报告:
+
+```bash
+# macOS 自动启用 caffeinate 防休眠, 支持断点续跑 (不覆盖原有 outputs/mmfn_*)
+bash scripts/run_multiseed.sh
+
+# 自定义种子 / 轮数 (示例)
+SEEDS="42 123 2024" EPOCHS=6 PATIENCE=3 bash scripts/run_multiseed.sh
+
+# 仅重新汇总并刷新图表 (不重训)
+python3 scripts/summarize_multiseed.py --out_dir outputs/multiseed --seeds 42 123 2024
+python3 scripts/make_report.py
+```
+
 ## 目录结构
 
 ```
@@ -139,6 +155,8 @@ python3 scripts/analyze_results.py
 │   ├── tune_threshold.py     # 验证集阈值调优
 │   ├── ensemble.py           # 两模型后期融合
 │   ├── analyze_results.py    # ROC / 相似度 / 分类别分析图
+│   ├── run_multiseed.sh      # 3 种子受控验证一键挂机脚本 (防休眠+断点续跑)
+│   ├── summarize_multiseed.py # 多种子 mean ± std 与配对差值汇总
 │   ├── run_all.sh            # 一键实验
 │   └── make_report.py        # 生成实验报告
 ├── tests/test_smoke.py       # 核心模块冒烟测试

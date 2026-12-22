@@ -48,6 +48,11 @@ def load_split(cfg, split: str):
     txt = torch.tensor(feats["txt_feat"], dtype=torch.float32)
     df = pd.read_csv(Path(d["root"]) / d[f"{split}_csv"])
     raw = df[d["label_col"]].astype(int).to_numpy()
+    limit = int(d.get("limit", 0) or 0)
+    if limit > 0:
+        img = img[:limit]
+        txt = txt[:limit]
+        raw = raw[:limit]
     y = (raw != 0).astype(np.int64) if d["task"] == "binary" else raw
     img, txt = F.normalize(img, dim=-1), F.normalize(txt, dim=-1)
     scale = img.shape[-1] ** 0.5

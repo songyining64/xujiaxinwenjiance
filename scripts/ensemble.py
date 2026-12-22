@@ -32,12 +32,13 @@ def parse_args():
     p.add_argument("--runs", nargs=2, required=True, help="两个 outputs/ 下的 run 名称")
     p.add_argument("--run_name", default=None)
     p.add_argument("--config", nargs=2, default=None, help="可选: 两个 run 对应的配置文件 (旧权重需要)")
+    p.add_argument("--out_dir", default="outputs", help="run 所在及输出根目录 (默认 outputs)")
     p.add_argument("--device", default="auto")
     return p.parse_args()
 
 
-def cached_predictions(run: str, config: str | None, device: str):
-    d = OUT / run
+def cached_predictions(run: str, config: str | None, device: str, out_root: Path = OUT):
+    d = out_root / run
     if (d / "val_predictions.npz").exists() and (d / "test_predictions.npz").exists():
         v, t = np.load(d / "val_predictions.npz"), np.load(d / "test_predictions.npz")
         return (v["y_true"], v["y_prob"]), (t["y_true"], t["y_prob"])
@@ -66,9 +67,10 @@ def cached_predictions(run: str, config: str | None, device: str):
 
 def main() -> None:
     args = parse_args()
+    out_root = Path(args.out_dir)
     cfgs = args.config or [None, None]
-    (yv_a, pv_a), (yt_a, pt_a) = cached_predictions(args.runs[0], cfgs[0], args.device)
-    (yv_b, pv_b), (yt_b, pt_b) = cached_predictions(args.runs[1], cfgs[1], args.device)
+    (yv_a, pv_a), (yt_a, pt_a) = cached_predictions(args.runs[0], cfgs[0], args.device, out_root=out_root)
+    (yv_b, pv_b), (yt_b, pt_b) = cached_predictions(args.runs[1], cfgs[1], args.device, out_root=out_root)
     assert (yv_a == yv_b).all() and (yt_a == yt_b).all(), "两个 run 的样本顺序不一致"
 
     # 在验证集上联合搜索融合权重 w 与阈值
@@ -84,7 +86,7 @@ def main() -> None:
     metrics = compute_metrics(yt_a, pred, prob, "binary")
 
     run_name = args.run_name or f"ens_{args.runs[0]}__{args.runs[1]}"
-    out = OUT / run_name
+    out = out_root / run_name
     out.mkdir(parents=True, exist_ok=True)
     info = {"runs": args.runs, "weight_first": w, "threshold": thr, "val_macro_f1": val_score}
     (out / "ensemble.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")

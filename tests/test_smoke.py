@@ -303,6 +303,54 @@ class SmokeTests(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    def test_summarize_multiseed(self) -> None:
+        import json
+
+        from scripts.summarize_multiseed import format_markdown, plot_multiseed, summarize
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seeds = [42, 123, 2024]
+            offsets = {42: 0.0, 123: 0.01, 2024: -0.01}
+            base = {
+                "baseline": 0.77,
+                "clip_gated": 0.80,
+                "clip_only": 0.82,
+                "ens_clip_gated": 0.83,
+            }
+            for prefix, f1_0 in base.items():
+                for s in seeds:
+                    d = root / f"{prefix}_s{s}"
+                    d.mkdir(parents=True)
+                    f1 = f1_0 + offsets[s]
+                    metrics = {
+                        "acc": f1 + 0.05,
+                        "precision_fake": 0.90,
+                        "recall_fake": 0.90,
+                        "f1_fake": 0.90,
+                        "f1_macro": f1,
+                        "f1_real": 0.70,
+                        "auc": f1 + 0.10,
+                    }
+                    (d / "test_metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+
+            summary = summarize(root, seeds)
+            self.assertEqual(summary["models"]["clip_gated"]["n_seeds"], 3)
+            self.assertAlmostEqual(summary["models"]["clip_gated"]["metrics"]["f1_macro"]["mean"], 0.80, places=6)
+            self.assertAlmostEqual(summary["models"]["clip_gated"]["metrics"]["f1_macro"]["std"], 0.01, places=6)
+
+            pair = next(p for p in summary["pairs"] if p["a"] == "clip_gated" and p["b"] == "baseline")
+            self.assertEqual(pair["n_seeds"], 3)
+            self.assertAlmostEqual(pair["diffs"]["f1_macro"]["mean"], 0.03, places=6)
+            self.assertAlmostEqual(pair["diffs"]["f1_macro"]["std"], 0.0, places=6)
+
+            md = format_markdown(summary)
+            self.assertIn("0.8000 ± 0.0100", md)
+
+            fig_path = root / "multiseed_compare.png"
+            plot_multiseed(summary, fig_path)
+            self.assertTrue(fig_path.exists() and fig_path.stat().st_size > 0)
+
 
 if __name__ == "__main__":
     unittest.main()
