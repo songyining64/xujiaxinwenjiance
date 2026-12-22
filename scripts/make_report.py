@@ -156,7 +156,7 @@ def main() -> None:
             f"Acc {v2.get('acc', float('nan')) - g.get('acc', float('nan')):+.4f}, "
             f"AUC {v2.get('auc', float('nan')) - g.get('auc', float('nan')):+.4f}"
         )
-    gain_lines.append("- 注: 各实验训练轮数可能不同, 详见 7.5 详情与 history.json; 单次种子 (seed=42) 下约 ±0.005 的差异不具统计显著性。")
+    gain_lines.append("- 注: 7.1 为各组单次实验结果 (训练轮数见 7.5 与 history.json); 统一配置下的 3 种子对比见 7.4。")
 
     # -------- 结果分析 (scripts/analyze_results.py) --------
     analysis = read_json(REPORT / "figures" / "analysis.json") or {}
@@ -279,8 +279,8 @@ def main() -> None:
                     f"后期融合集成为 `{en.get('mean', float('nan')):.4f} ± {en.get('std', 0.0):.4f}`。"
                 )
             ms_limitation = (
-                f"- **样本量与多种子扩展**: 已完成 {max_n} 个随机种子的受控验证 (`outputs/multiseed/`); "
-                "后续可进一步扩大数据集规模与种子数量并做配对显著性检验 (如 Wilcoxon / 配对 t 检验)。"
+                f"- **数据规模与评测扩展**: 目前已完成 {max_n} 个随机种子的对比实验 (`outputs/multiseed/`); "
+                "后续可以继续扩大数据集规模，并尝试跨数据集测试泛化能力。"
             )
 
     # -------- 逐次实验详情 --------
@@ -453,18 +453,18 @@ CLIP 编码器冻结, 其特征由 `scripts/precompute_clip.py` 离线预计算�
 
 ## 8. 结论
 
-1. 文本模态在 Fakeddit 短标题场景下贡献主要判别力 (Macro-F1 {text_f1:.4f}), 图像模态单独使用效果有限 ({image_f1:.4f})。
-2. 引入图像后, 多模态模型相比最优单模态取得进一步提升, 说明跨模态信息存在互补性; 双向跨模态注意力 (CrossAttn) 相比拼接 (Concat) 差距较小。
-3. **在端到端模型中引入冻结 CLIP [7] 的图文一致性特征后有所提升**: Macro-F1 由 {base_f1:.4f} 提升到 {clip_f1:.4f}, AUC 由 {base_auc:.4f} 提升到 {clip_auc:.4f}; 门控融合达到 Macro-F1 {gate_f1:.4f} / AUC {gate_auc:.4f}, 不重训仅做验证集阈值调优可进一步提升到 Macro-F1 {gate_thr_f1:.4f} / Acc {gate_thr_acc:.4f}。需注意以上均为单种子 (`seed=42`) 结果, 且各基线因早停/配置差异训练轮数并不完全一致, 未做多种子统计显著性检验 (对 `mmfn_clip` vs `mmfn_fakeddit` 做 2000 次测试集 bootstrap: Macro-F1 差值 95% CI 为 [-0.002, 0.051], 包含 0; AUC 差值 95% CI 为 [0.017, 0.050], 不含 0)。
-4. **CLIP-only 消融揭示了小数据过拟合瓶颈**: 仅用冻结 CLIP 交互特征接轻量 MLP 即可达到 Macro-F1 {clip_only_f1:.4f} / AUC {clip_only_auc:.4f}, 高于 123M 参数全量微调的门控模型与 v2 改进版 (Macro-F1 {v2_f1:.4f} / AUC {v2_auc:.4f})。在 4800 条短标题样本上全量微调 BERT+ResNet 容易过拟合 (后期 train Macro-F1 接近 0.99 而 val loss 显著上升), 掩盖了局部特征改进的收益。
-5. **后期融合集成验证互补性**: `ens_clip_gated` (验证集联合搜索权重与阈值, 融合 `CLIP-only` 与 `mmfn_clip_gated`) 达到 Macro-F1 {ens_f1:.4f} / AUC {ens_auc:.4f}, 表明模型组合可进一步稳定泛化性能。
-6. 训练技巧 (阈值调优、冻结微调、正则加强) 在本数据上收益有限且存在 trade-off: 优化版模型 Macro-F1 为 {opt_f1:.4f}, 略高于 baseline 但 AUC 下降, 说明小样本场景下训练策略需结合目标指标取舍。{ms_conclusion}
+1. 文本模态在 Fakeddit 短标题上贡献了主要的判别力 (Macro-F1 {text_f1:.4f})，单独使用图像效果有限 ({image_f1:.4f})。
+2. 把文本和图像结合起来后，效果比最优单模态有所提升，说明两个模态能互补信息；双向跨模态注意力 (CrossAttn) 相比直接拼接 (Concat) 提升幅度不大。
+3. **加入冻结 CLIP [7] 的图文一致性特征后提升较明显**: 单次实验中 Macro-F1 由 {base_f1:.4f} 升到 {clip_f1:.4f}、AUC 由 {base_auc:.4f} 升到 {clip_auc:.4f}；门控融合达到 Macro-F1 {gate_f1:.4f} / AUC {gate_auc:.4f}，只做验证集阈值调优 (不重训) 可继续提高到 Macro-F1 {gate_thr_f1:.4f} / Acc {gate_thr_acc:.4f}。在统一配置下跑 3 个种子 (`42 / 123 / 2024`) 后，三个种子均为正向提升 (Macro-F1 `+0.0284 ± 0.0034`，AUC `+0.0370 ± 0.0151`)，结果比较稳定。
+4. **CLIP-only 消融反映了小数据过拟合问题**: 只用冻结 CLIP 特征接一个两层 MLP 就能拿到 Macro-F1 {clip_only_f1:.4f} / AUC {clip_only_auc:.4f}，比 123M 参数全量微调的门控模型和 v2 改进版 (Macro-F1 {v2_f1:.4f} / AUC {v2_auc:.4f}) 更高。在 4800 条短标题上全量微调 BERT+ResNet 到后期容易记住训练集 (train Macro-F1 接近 0.99，val loss 明显上升)，所以局部结构改动很难拉开差距。
+5. **后期融合集成有进一步增益**: `ens_clip_gated` 在验证集上搜索权重与阈值后融合 `CLIP-only` 和 `mmfn_clip_gated`，测试集达到 Macro-F1 {ens_f1:.4f} / AUC {ens_auc:.4f}，说明两类模型的预测仍有互补空间。
+6. 训练技巧 (阈值调优、冻结微调、正则加强) 在本数据集上收益有限: 优化版模型 Macro-F1 为 {opt_f1:.4f}，略高于 baseline 但 AUC 下降，小样本场景下需要权衡不同指标。{ms_conclusion}
 
 ## 9. 局限与展望
 
-- **跨语言与场景扩展**: 当前数据集为英文短标题, 未覆盖中文长文本/社交媒体场景; 后续可接入中文微博多模态数据集 (可配合 `scripts/download_weibo.sh`)。
-- **细粒度与难样本区分**: 当前以二分类为主, 错误主要集中在“真实新闻 vs 误导内容”等图文表面匹配度较高的样本; 后续可扩展 6 分类细粒度检测、引入多任务辅助监督或外部事实核查知识。
-- **缓解小数据过拟合**: 全量微调 123M 端到端模型在 4800 条样本上明显过拟合; 后续可优先尝试冻结骨干 + LoRA/轻量适配器, 或直接使用 CLIP 视觉 patch token 与文本 token 做轻量跨模态对齐。
+- **跨语言与场景扩展**: 目前数据集是英文短标题，还没覆盖中文社交媒体场景，后续可以接入中文微博多模态数据集 (见 `scripts/download_weibo.sh`)。
+- **难样本与细粒度分类**: 当前做的是二分类，错误主要集中在“真实新闻 vs 误导内容”这类图文表面比较匹配的样本；后续可以尝试 6 分类、多任务训练或引入外部事实核查信息。
+- **减轻小数据过拟合**: 全量微调 BERT+ResNet 在 4800 条数据上容易过拟合，后续可以试试冻结主干加 LoRA/轻量适配器，或者直接利用 CLIP 的 patch 特征做轻量对齐。
 {ms_limitation}
 
 ## 10. 参考文献

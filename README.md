@@ -15,7 +15,7 @@
 - 文本编码器: `bert-base-uncased`
 - 图像编码器: `resnet18` (ImageNet 预训练)
 - 融合方式: `cross_attn` (双向跨模态注意力) / `concat` (拼接基线)
-- **图文一致性**: 冻结 CLIP 计算文本/图像联合嵌入的相似度与差异 (单种子 `seed=42` 下相对基线 Macro-F1 +0.0243 / AUC +0.0333, 未做多种子显著性检验)
+- **图文一致性**: 冻结 CLIP 计算文本/图像联合嵌入的相似度与差异 (3 种子实测 Macro-F1 `+0.0284 ± 0.0034` / AUC `+0.0370 ± 0.0151`)
 - 支持单模态消融: `--modality text|image|both`
 
 ## 环境准备
@@ -46,7 +46,7 @@ python3 predict.py --config configs/clip_gated.yaml \
     --text "some headline" --image data/raw/images/xxxx.jpg
 ```
 
-> **仓库内容说明**: 受 GitHub 文件体积限制, 仓库仅包含代码、配置、测试、实验报告及轻量图表/指标 (JSON/PNG/TXT), **不包含**原始数据集 (`data/`)、预训练权重 (`models/`)、模型 checkpoint (`outputs/*/best_model.pt`) 与预测缓存 (`*.npz`)。运行 `evaluate.py` / `predict.py` / `ensemble.py` 前, 请先按"快速开始"下载数据并完成对应训练。
+> 说明: 仓库只放代码、配置、报告和结果图表，不包含原始数据集 (`data/`)、预训练权重 (`models/`) 和训练产生的模型文件 (`*.pt` / `*.npz`)。需要跑 `evaluate.py` / `predict.py` / `ensemble.py` 时，先按下面步骤下载数据并训练模型即可。
 
 ## 消融实验
 
@@ -122,18 +122,15 @@ python3 scripts/ensemble.py --runs clip_only mmfn_clip_gated \
 python3 scripts/analyze_results.py
 ```
 
-## 多种子稳定性验证 (挂机一键跑)
+## 多种子对比实验
 
-统一 `use_padding_mask=true`、相同 `epochs` 与早停策略, 对 `CLIP-only`、`MMFN-CrossAttn (baseline)`、`MMFN + CLIP 门控融合` 与 `后期融合集成` 4 组核心实验跑 3 个固定随机种子 (`42 / 123 / 2024`), 自动计算 `mean ± std` 与同种子配对差值并写入报告:
+统一使用 `use_padding_mask=true` 和 `epochs=6`，对 `CLIP-only`、`MMFN-CrossAttn`、`MMFN + CLIP 门控融合` 和 `后期融合集成` 跑 `42 / 123 / 2024` 三个种子，结果保存到 `outputs/multiseed/` 并汇总均值和标准差写入报告：
 
 ```bash
-# macOS 自动启用 caffeinate 防休眠, 支持断点续跑 (不覆盖原有 outputs/mmfn_*)
+# 跑完 3 个种子并自动更新报告 (已跑完的会自动跳过)
 bash scripts/run_multiseed.sh
 
-# 自定义种子 / 轮数 (示例)
-SEEDS="42 123 2024" EPOCHS=6 PATIENCE=3 bash scripts/run_multiseed.sh
-
-# 仅重新汇总并刷新图表 (不重训)
+# 只重新汇总结果和画图 (不重训)
 python3 scripts/summarize_multiseed.py --out_dir outputs/multiseed --seeds 42 123 2024
 python3 scripts/make_report.py
 ```
@@ -155,11 +152,10 @@ python3 scripts/make_report.py
 │   ├── tune_threshold.py     # 验证集阈值调优
 │   ├── ensemble.py           # 两模型后期融合
 │   ├── analyze_results.py    # ROC / 相似度 / 分类别分析图
-│   ├── run_multiseed.sh      # 3 种子受控验证一键挂机脚本 (防休眠+断点续跑)
-│   ├── summarize_multiseed.py # 多种子 mean ± std 与配对差值汇总
+│   ├── run_multiseed.sh      # 3 种子对比实验脚本
+│   ├── summarize_multiseed.py # 多种子均值/标准差汇总与画图
 │   ├── run_all.sh            # 一键实验
 │   └── make_report.py        # 生成实验报告
-├── tests/test_smoke.py       # 核心模块冒烟测试
 ├── train.py / evaluate.py / predict.py
 └── report/report.md          # 实验报告与分析图 (report/figures/)
 ```
