@@ -1,0 +1,23 @@
+# 数据
+data/raw/*
+!data/raw/.gitkeep
+data/processed/
+
+# 本地模型权重 (CLIP 约 580MB)
+models/
+
+# 输出 (仅保留轻量图表与指标供 report/report.md 展示, 忽略模型权重与大缓存)
+outputs/*
+!outputs/*/
+outputs/*/*
+!outputs/*/*.png
+!outputs/*/*.json
+!outputs/*/*.txt
+*.pt
+*.npz
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store

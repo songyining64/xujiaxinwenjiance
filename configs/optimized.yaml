@@ -1,0 +1,54 @@
+# ============================================================
+# 优化版配置: 在 default 基础上启用三项改进
+#   1) 阈值调优     train.tune_threshold
+#   2) 冻结微调     train.freeze_text_epochs
+#   3) 正则加强     train.label_smoothing + 更大 weight_decay
+# 训练:  python3 train.py --config configs/optimized.yaml --run_name mmfn_opt
+# ============================================================
+
+seed: 42
+
+data:
+  root: data/raw
+  train_csv: train_balanced.csv
+  val_csv: val_balanced.csv
+  test_csv: test_balanced.csv
+  image_dir: data/raw/images
+  label_col: "6_way_label"
+  text_col: text
+  image_col: image_path
+  task: binary
+  max_text_len: 64
+  num_workers: 0
+
+model:
+  text_model: bert-base-uncased
+  text_freeze: false
+  image_model: resnet18
+  image_freeze: false
+  image_size: 224
+  hidden_dim: 256
+  fusion: cross_attn
+  attn_heads: 4
+  dropout: 0.3
+
+train:
+  epochs: 8
+  batch_size: 16
+  lr_head: 1.0e-3
+  lr_text: 2.0e-5
+  lr_image: 1.0e-4
+  weight_decay: 0.03             # 正则加强 (原 0.01)
+  warmup_ratio: 0.1
+  grad_clip: 1.0
+  class_weight: true
+  label_smoothing: 0.05          # 正则加强
+  freeze_text_epochs: 1          # 前 1 轮冻结 BERT 只训头, 再解冻微调
+  tune_threshold: true           # 验证集搜索最佳判决阈值
+  threshold_metric: macro_f1     # 阈值按 Macro-F1 选择 (兼顾真实/虚假两类)
+  early_stop_patience: 3
+  monitor: val_f1_macro
+
+output:
+  dir: outputs
+  run_name: mmfn_opt

@@ -1,0 +1,60 @@
+# ============================================================
+# 多模态虚假新闻检测 - 默认配置
+# 下载数据 / 模型请设置环境变量:  export HF_ENDPOINT=https://hf-mirror.com
+# ============================================================
+
+seed: 42
+
+# ---------------- 数据 ----------------
+data:
+  root: data/raw                 # CSV 与图片所在目录
+  train_csv: train_balanced.csv
+  val_csv: val_balanced.csv
+  test_csv: test_balanced.csv
+  image_dir: data/raw/images     # 解压后图片目录(扁平化)
+  label_col: "6_way_label"       # Fakeddit 6 分类标签
+  text_col: text
+  image_col: image_path
+  task: binary                   # binary | 6way
+  # binary 任务下: 0=true(真实), 1~5=fake(虚假)
+  max_text_len: 64
+  num_workers: 0                 # macOS 建议 0, 避免多进程卡顿
+  clip_feats_dir: data/processed # CLIP 预计算特征目录 (use_clip 时使用)
+
+# ---------------- 模型 ----------------
+model:
+  text_model: bert-base-uncased  # 可用 distilbert-base-uncased 提速
+  text_freeze: false             # true = 冻结 BERT 只训头部(省算力)
+  image_model: resnet18          # resnet18 | resnet50
+  image_freeze: false
+  image_size: 224
+  hidden_dim: 256                # 跨模态公共维度
+  fusion: cross_attn             # cross_attn | concat
+  attn_heads: 4
+  dropout: 0.3
+  use_clip: false                # 是否接入 CLIP 图文一致性分支
+  clip_model: openai/clip-vit-base-patch32
+  clip_feat_dim: 512
+  combine: concat                # use_clip 时主融合与一致性分支的组合方式: concat | gated
+
+# ---------------- 训练 ----------------
+train:
+  epochs: 8
+  batch_size: 16
+  lr_head: 1.0e-3                # 新加模块学习率
+  lr_text: 2.0e-5                # BERT 微调学习率
+  lr_image: 1.0e-4               # 图像骨干学习率
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  grad_clip: 1.0
+  class_weight: true             # 应对类别不均衡
+  label_smoothing: 0.0           # 标签平滑 (正则, 0 表示关闭)
+  freeze_text_epochs: 0          # 前 N 轮冻结 BERT 只训头部 (0 表示不冻结)
+  tune_threshold: false          # 二分类下在验证集上搜索最佳阈值
+  early_stop_patience: 3
+  monitor: val_f1_macro          # val_f1_macro | val_f1_fake | val_acc
+
+# ---------------- 输出 ----------------
+output:
+  dir: outputs
+  run_name: mmfn_fakeddit

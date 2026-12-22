@@ -1,0 +1,9 @@
+{
+  "runs": [
+    "clip_only",
+    "mmfn_clip_gated"
+  ],
+  "weight_first": 0.6000000000000001,
+  "threshold": 0.38999999999999996,
+  "val_macro_f1": 0.8442189355500378
+}

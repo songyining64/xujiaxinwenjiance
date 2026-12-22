@@ -1,0 +1,57 @@
+# ============================================================
+# CLIP 图文一致性配置
+# 在 baseline 基础上接入冻结 CLIP 的图文相似度/差异特征
+#   1) 先预计算 CLIP 特征: python3 scripts/precompute_clip.py --config configs/clip.yaml
+#   2) 再训练:              python3 train.py --config configs/clip.yaml --run_name mmfn_clip
+# ============================================================
+
+seed: 42
+
+data:
+  root: data/raw
+  train_csv: train_balanced.csv
+  val_csv: val_balanced.csv
+  test_csv: test_balanced.csv
+  image_dir: data/raw/images
+  clip_feats_dir: data/processed
+  label_col: "6_way_label"
+  text_col: text
+  image_col: image_path
+  task: binary
+  max_text_len: 64
+  num_workers: 0
+
+model:
+  text_model: bert-base-uncased
+  text_freeze: false
+  image_model: resnet18
+  image_freeze: false
+  image_size: 224
+  hidden_dim: 256
+  fusion: cross_attn
+  attn_heads: 4
+  dropout: 0.3
+  use_clip: true
+  clip_model: models/clip-vit-base-patch32
+  clip_feat_dim: 512
+  combine: concat
+
+train:
+  epochs: 6
+  batch_size: 16
+  lr_head: 1.0e-3
+  lr_text: 2.0e-5
+  lr_image: 1.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  grad_clip: 1.0
+  class_weight: true
+  label_smoothing: 0.0
+  freeze_text_epochs: 0
+  tune_threshold: false
+  early_stop_patience: 3
+  monitor: val_f1_macro
+
+output:
+  dir: outputs
+  run_name: mmfn_clip

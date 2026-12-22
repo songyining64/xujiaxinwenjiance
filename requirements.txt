@@ -1,0 +1,14 @@
+# 基于深度学习的多模态虚假新闻检测方法实现
+# Python >= 3.9, 已在 Apple Silicon (MPS) + PyTorch 2.8 上验证
+torch>=2.0
+torchvision>=0.15
+transformers>=4.30
+sentencepiece>=0.1.99
+numpy>=1.24
+pandas>=1.5
+scikit-learn>=1.2
+Pillow>=9.0
+matplotlib>=3.6
+tqdm>=4.64
+PyYAML>=6.0
+requests>=2.28
