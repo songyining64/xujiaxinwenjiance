@@ -273,19 +273,20 @@ $f: (T, I) \\rightarrow y$, 其中 $y \\in \\{{0,1\\}}$ 表示真实/虚假。
 
 | 方法 | 核心思想 | 模态 |
 |---|---|---|
-| EANN (KDD'18) | 事件对抗网络, 去除事件特有特征 | 文+图 |
-| MVAE (MM'18) | 多模态变分自编码器重建 | 文+图 |
-| SpotFake (2019) | BERT + 预训练图像网络拼接 | 文+图 |
-| SAFE (2020) | 文本-图像相似度感知融合 | 文+图 |
-| CAFE (2022) | 跨模态模糊性学习 | 文+图 |
+| EANN (KDD'18) [1] | 事件对抗网络, 去除事件特有特征 | 文+图 |
+| MVAE (WWW'19) [2] | 多模态变分自编码器重建 | 文+图 |
+| SpotFake (BigMM'19) [3] | BERT + 预训练图像网络拼接 | 文+图 |
+| SAFE (PAKDD'20) [4] | 文本-图像相似度感知融合 | 文+图 |
+| CAFE (WWW'22) [5] | 跨模态模糊性学习 | 文+图 |
 | 本项目 MMFN | BERT + ResNet + 双向跨模态注意力 | 文+图 |
 
 ## 4. 数据集
 
-- **数据集**: `ams-99/fakeddit_9k` (Fakeddit 子集, 已缓存图片)
+- **数据集**: `ams-99/fakeddit_9k` (Fakeddit [6] 子集, 已缓存图片)
 - **样本规模**: 训练 {4800} / 验证 {2405} / 测试 {1441} 条, 每条含 `text` 短标题与配图
 - **标签**: 原始 6 分类 (0 真实, 1 讽刺, 2 误导, 3 虚假关联, 4 篡改, 5 冒名), 本项目映射为二分类
 - **获取方式**: `python scripts/download_data.py` (国内自动走 HuggingFace 镜像)
+- **重复数据说明**: 经核查, 测试集与训练集之间存在 **19 行图片路径重复** (涉及 10 张唯一图片, 占测试集 1.3%) 及 **13 行文本重复**; 比例较小, 但在更严格的评测设定下建议按图片哈希分组划分或剔除重复样本。
 
 ## 5. 方法
 
@@ -361,7 +362,7 @@ CLIP 编码器冻结, 其特征由 `scripts/precompute_clip.py` 离线预计算�
 
 1. 文本模态在 Fakeddit 短标题场景下贡献主要判别力 (Macro-F1 {text_f1:.4f}), 图像模态单独使用效果有限 ({image_f1:.4f})。
 2. 引入图像后, 多模态模型相比最优单模态取得进一步提升, 说明跨模态信息存在互补性; 双向跨模态注意力 (CrossAttn) 相比拼接 (Concat) 差距较小。
-3. **在端到端模型中引入冻结 CLIP 的图文一致性特征后提升显著**: Macro-F1 由 {base_f1:.4f} 提升到 {clip_f1:.4f}, AUC 由 {base_auc:.4f} 提升到 {clip_auc:.4f}; 门控融合达到 Macro-F1 {gate_f1:.4f} / AUC {gate_auc:.4f}, 不重训仅做验证集阈值调优可进一步提升到 Macro-F1 {gate_thr_f1:.4f} / Acc {gate_thr_acc:.4f}。
+3. **在端到端模型中引入冻结 CLIP [7] 的图文一致性特征后有所提升**: Macro-F1 由 {base_f1:.4f} 提升到 {clip_f1:.4f}, AUC 由 {base_auc:.4f} 提升到 {clip_auc:.4f}; 门控融合达到 Macro-F1 {gate_f1:.4f} / AUC {gate_auc:.4f}, 不重训仅做验证集阈值调优可进一步提升到 Macro-F1 {gate_thr_f1:.4f} / Acc {gate_thr_acc:.4f}。需注意以上均为单种子 (`seed=42`) 结果, 且各基线因早停/配置差异训练轮数并不完全一致, 未做多种子统计显著性检验 (对 `mmfn_clip` vs `mmfn_fakeddit` 做 2000 次测试集 bootstrap: Macro-F1 差值 95% CI 为 [-0.002, 0.051], 包含 0; AUC 差值 95% CI 为 [0.017, 0.050], 不含 0)。
 4. **CLIP-only 消融揭示了小数据过拟合瓶颈**: 仅用冻结 CLIP 交互特征接轻量 MLP 即可达到 Macro-F1 {clip_only_f1:.4f} / AUC {clip_only_auc:.4f}, 高于 123M 参数全量微调的门控模型与 v2 改进版 (Macro-F1 {v2_f1:.4f} / AUC {v2_auc:.4f})。在 4800 条短标题样本上全量微调 BERT+ResNet 容易过拟合 (后期 train Macro-F1 接近 0.99 而 val loss 显著上升), 掩盖了局部特征改进的收益。
 5. **后期融合集成验证互补性**: `ens_clip_gated` (验证集联合搜索权重与阈值, 融合 `CLIP-only` 与 `mmfn_clip_gated`) 达到 Macro-F1 {ens_f1:.4f} / AUC {ens_auc:.4f}, 表明模型组合可进一步稳定泛化性能。
 6. 训练技巧 (阈值调优、冻结微调、正则加强) 在本数据上收益有限且存在 trade-off: 优化版模型 Macro-F1 为 {opt_f1:.4f}, 略高于 baseline 但 AUC 下降, 说明小样本场景下训练策略需结合目标指标取舍。
@@ -372,6 +373,16 @@ CLIP 编码器冻结, 其特征由 `scripts/precompute_clip.py` 离线预计算�
 - **细粒度与难样本区分**: 当前以二分类为主, 错误主要集中在“真实新闻 vs 误导内容”等图文表面匹配度较高的样本; 后续可扩展 6 分类细粒度检测、引入多任务辅助监督或外部事实核查知识。
 - **缓解小数据过拟合**: 全量微调 123M 端到端模型在 4800 条样本上明显过拟合; 后续可优先尝试冻结骨干 + LoRA/轻量适配器, 或直接使用 CLIP 视觉 patch token 与文本 token 做轻量跨模态对齐。
 - **多种子显著性与公平对比**: 当前核心实验为单次随机种子 (`seed=42`) 且部分基线训练轮数不同; 后续可统一训练轮数并跑多种子 (mean ± std) 以评估统计显著性。
+
+## 10. 参考文献
+
+1. Wang Y, Ma F, Jin Z, et al. EANN: Event adversarial neural networks for multi-modal fake news detection[C]//Proceedings of the 24th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining. 2018: 849-857.
+2. Khattar D, Goud J S, Gupta M, et al. MVAE: Multimodal variational autoencoder for fake news detection[C]//The World Wide Web Conference (WWW). 2019: 2915-2921.
+3. Singhal S, Shah R R, Chakraborty T, et al. SpotFake: A multi-modal framework for fake news detection[C]//IEEE Fifth International Conference on Multimedia Big Data (BigMM). 2019: 39-47.
+4. Zhou X, Wu J, Zafarani R. SAFE: Similarity-aware multi-modal fake news detection[C]//Advances in Knowledge Discovery and Data Mining (PAKDD). Springer, 2020: 354-367.
+5. Chen Y, Li D, Zhang P, et al. Cross-modal ambiguity learning for multimodal fake news detection[C]//Proceedings of the ACM Web Conference (WWW). 2022: 2897-2905.
+6. Nakamura K, Levy S, Wang W Y. Fakeddit: A new multimodal benchmark dataset for fine-grained fake news detection[C]//Proceedings of the 12th Language Resources and Evaluation Conference (LREC). 2020: 6149-6157.
+7. Radford A, Kim J W, Hallacy C, et al. Learning transferable visual models from natural language supervision[C]//International Conference on Machine Learning (ICML). PMLR, 2021: 8748-8763.
 
 ## 附录: 项目结构
 

@@ -20,7 +20,7 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import load_config, resolve_device
+from src.config import load_config, resolve_clip_model, resolve_device
 from src.utils import get_logger, setup_hf_mirror
 
 
@@ -41,7 +41,7 @@ def main() -> None:
 
     from transformers import CLIPImageProcessor, CLIPModel, CLIPTokenizer
 
-    clip_model = cfg["model"].get("clip_model", "openai/clip-vit-base-patch32")
+    clip_model = resolve_clip_model(cfg["model"].get("clip_model", "openai/clip-vit-base-patch32"))
     logger.info("加载 CLIP: %s (device=%s)", clip_model, device)
     model = CLIPModel.from_pretrained(clip_model).to(device).eval()
     tokenizer = CLIPTokenizer.from_pretrained(clip_model)

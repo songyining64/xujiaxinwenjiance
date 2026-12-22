@@ -87,6 +87,18 @@ def resolve_run_config(
     return set_overrides(cfg, overrides or [])
 
 
+def resolve_clip_model(name: str) -> str:
+    """解析 CLIP 模型路径: 显式本地路径 > 仓库根目录 models/<name> > HF 仓库名。"""
+    from pathlib import Path
+
+    if Path(name).exists():
+        return name
+    local = Path("models") / Path(name).name
+    if local.exists():
+        return str(local)
+    return name
+
+
 def resolve_device(prefer: str | None = None) -> str:
     """选择 MPS/CPU 设备, 可用环境变量 MMFN_DEVICE 强制指定。"""
     import torch

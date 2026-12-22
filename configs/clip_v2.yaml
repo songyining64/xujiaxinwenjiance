@@ -32,7 +32,7 @@ model:
   attn_heads: 4
   dropout: 0.3
   use_clip: true
-  clip_model: models/clip-vit-base-patch32
+  clip_model: openai/clip-vit-base-patch32
   clip_feat_dim: 512
   combine: gated
   clip_interaction: full         # 增强: 完整图文交互向量 [img*txt ; |img-txt|]

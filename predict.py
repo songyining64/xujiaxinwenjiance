@@ -16,7 +16,7 @@ import torch.nn.functional as F
 from PIL import Image
 from torchvision import transforms
 
-from src.config import resolve_device, resolve_run_config
+from src.config import resolve_clip_model, resolve_device, resolve_run_config
 from src.data import label_name, make_tokenizer, num_classes
 from src.engine import predict_labels
 from src.models import MMFN
@@ -54,7 +54,7 @@ def _resolve_threshold(args, ckpt: dict, task: str) -> float | None:
 def _extract_clip_features(cfg: dict, text: str, pil_img: Image.Image, device: str):
     from transformers import CLIPImageProcessor, CLIPModel, CLIPTokenizer
 
-    clip_name = cfg["model"].get("clip_model", "openai/clip-vit-base-patch32")
+    clip_name = resolve_clip_model(cfg["model"].get("clip_model", "openai/clip-vit-base-patch32"))
     clip_model = CLIPModel.from_pretrained(clip_name).to(device).eval()
     clip_tok = CLIPTokenizer.from_pretrained(clip_name)
     clip_proc = CLIPImageProcessor.from_pretrained(clip_name)

@@ -114,6 +114,16 @@ def main() -> None:
     model.load_state_dict(best_state)
     logger.info("训练 %d 轮, 验证集最佳 Macro-F1=%.4f", len(history), best)
 
+    ckpt_payload = {
+        "state_dict": model.state_dict(),
+        "config": cfg,
+        "in_dim": int(in_dim),
+        "hidden": int(args.hidden),
+        "dropout": float(args.dropout),
+        "n_cls": int(n_cls),
+    }
+    torch.save(ckpt_payload, out_dir / "best_model.pt")
+
     te, _, pred, probs = run_eval(model, *xs["test"], criterion, task)
     y_te = xs["test"][1].numpy()
     names = [label_name(i, task) for i in range(n_cls)]

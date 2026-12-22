@@ -3,8 +3,8 @@ data/raw/*
 !data/raw/.gitkeep
 data/processed/
 
-# 本地模型权重 (CLIP 约 580MB)
-models/
+# 本地模型权重 (仅忽略根目录 models/, 保留 src/models/)
+/models/
 
 # 输出 (仅保留轻量图表与指标供 report/report.md 展示, 忽略模型权重与大缓存)
 outputs/*

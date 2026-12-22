@@ -15,7 +15,7 @@
 - 文本编码器: `bert-base-uncased`
 - 图像编码器: `resnet18` (ImageNet 预训练)
 - 融合方式: `cross_attn` (双向跨模态注意力) / `concat` (拼接基线)
-- **图文一致性**: 冻结 CLIP 计算文本/图像联合嵌入的相似度与差异 (本文主要改进, 实测 +2.4% Macro-F1 / +3.3% AUC)
+- **图文一致性**: 冻结 CLIP 计算文本/图像联合嵌入的相似度与差异 (单种子 `seed=42` 下相对基线 Macro-F1 +0.0243 / AUC +0.0333, 未做多种子显著性检验)
 - 支持单模态消融: `--modality text|image|both`
 
 ## 环境准备
@@ -35,7 +35,7 @@ python3 scripts/download_data.py
 # 2. 训练主模型 (文本+图像, 跨模态注意力)
 python3 train.py --config configs/default.yaml --run_name mmfn_fakeddit
 
-# 3. 评估 / 推理
+# 3. 评估 / 推理 (需先完成上方训练步骤生成 outputs/.../best_model.pt)
 python3 evaluate.py --ckpt outputs/mmfn_fakeddit/best_model.pt
 python3 predict.py  --ckpt outputs/mmfn_fakeddit/best_model.pt \
     --text "some headline" --image data/raw/images/xxxx.jpg
@@ -45,6 +45,8 @@ python3 predict.py --config configs/clip_gated.yaml \
     --ckpt outputs/mmfn_clip_gated/best_model.pt \
     --text "some headline" --image data/raw/images/xxxx.jpg
 ```
+
+> **仓库内容说明**: 受 GitHub 文件体积限制, 仓库仅包含代码、配置、测试、实验报告及轻量图表/指标 (JSON/PNG/TXT), **不包含**原始数据集 (`data/`)、预训练权重 (`models/`)、模型 checkpoint (`outputs/*/best_model.pt`) 与预测缓存 (`*.npz`)。运行 `evaluate.py` / `predict.py` / `ensemble.py` 前, 请先按"快速开始"下载数据并完成对应训练。
 
 ## 消融实验
 
@@ -90,7 +92,12 @@ python3 scripts/precompute_clip.py --config configs/clip.yaml
 python3 train.py --config configs/clip.yaml --run_name mmfn_clip
 ```
 
-模型路径默认 `models/clip-vit-base-patch32` (可用 `model.clip_model` 改为 HF 名称)。
+配置默认使用 HuggingFace 名称 `openai/clip-vit-base-patch32` (脚本自动设置 `hf-mirror.com` 下载); 若仓库根目录存在 `models/clip-vit-base-patch32`, 会自动优先复用本地权重。也可手动预下载到本地:
+
+```bash
+huggingface-cli download openai/clip-vit-base-patch32 \
+  --local-dir models/clip-vit-base-patch32
+```
 
 门控融合 (自适应用 CLIP 一致性加权跨模态注意力):
 

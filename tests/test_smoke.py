@@ -11,7 +11,7 @@ import torch
 import torch.nn as nn
 from PIL import Image
 
-from src.config import load_config, resolve_run_config
+from src.config import load_config, resolve_clip_model, resolve_run_config
 from src.data import DataConfig, FakeNewsDataset
 from src.engine import build_optimizer, build_scheduler
 from src.models import MMFN, CrossAttentionFusion
@@ -276,6 +276,32 @@ class SmokeTests(unittest.TestCase):
                     modality="image",
                     require_clip=True,
                 )
+
+    def test_resolve_clip_model(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                # 无本地目录时回退原 HF 名称
+                self.assertEqual(
+                    resolve_clip_model("openai/clip-vit-base-patch32"),
+                    "openai/clip-vit-base-patch32",
+                )
+                # 仓库根目录 models/<name> 存在时自动复用
+                local_dir = Path("models") / "clip-vit-base-patch32"
+                local_dir.mkdir(parents=True)
+                self.assertEqual(
+                    resolve_clip_model("openai/clip-vit-base-patch32"),
+                    str(local_dir),
+                )
+                # 显式存在的本地路径直接返回
+                explicit = Path("custom_clip")
+                explicit.mkdir()
+                self.assertEqual(resolve_clip_model(str(explicit)), str(explicit))
+            finally:
+                os.chdir(cwd)
 
 
 if __name__ == "__main__":
