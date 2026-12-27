@@ -21,3 +21,8 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .DS_Store
+
+# 本地提交文档与打包产物 (含个人信息, 不上传公开仓库)
+report/*.docx
+提交材料_*/
+提交材料_*.zip
